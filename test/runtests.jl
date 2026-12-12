@@ -1003,4 +1003,15 @@ end
     @test_throws ArgumentError YAML.StaticConstructor(Dict{Any,Any})
 end
 
+@testset "dates and arrays are written as before" begin
+    for d in (Date(2020, 1, 2), Date(-1, 12, 31), Date(0), Date(12345, 6, 7),
+              DateTime(2020, 1, 2), DateTime(2020, 1, 2, 3, 4, 5, 6), DateTime(2020, 1, 2, 3, 4, 5, 60),
+              DateTime(2020, 1, 2, 3, 4, 5, 600), DateTime(-1, 1, 1), DateTime(12345, 1, 1))
+        @test YAML.yaml(d) == string(d, "\n")
+    end
+    @test YAML.load(YAML.yaml(reshape(1:8, 2, 2, 2))) == [[[1, 2], [3, 4]], [[5, 6], [7, 8]]]
+    @test YAML.yaml(zeros(0, 3)) == "[]\n"
+    @test YAML.yaml("\x01\u85\U10ffff\\u12") == "\"\\x01\\u0085\\U0010ffff\\\\u12\"\n"
+end
+
 end  # module

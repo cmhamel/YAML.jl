@@ -125,8 +125,8 @@ default `Dict{Any,Any}` cannot be used, because hashing a key of unknown type ne
 dispatch. Custom tags, `!!binary`, and input that is not UTF-8 are not supported; see the
 docstring of `YAML.StaticConstructor` for the details. Values have type `Any`, so check them
 with `isa` before use. Writing compiles when the types of all the elements are concrete, as
-in a `Dict{String,Vector{Float64}}`, but not for a `Dict{String,Any}`. It needs Julia 1.13,
-while loading also compiles on Julia 1.12.
+in a `Dict{String,Vector{Float64}}`, but not for a `Dict{String,Any}`. Both
+work on Julia 1.12 and later.
 
 If the build fails in `Libiconv_jll`, pin it to v1.18.0 in the environment of your program.
 
