@@ -10,8 +10,12 @@
 Write some data (e.g. a dictionary or an array) to a YAML file.
 """
 function write_file(path::AbstractString, data::Any, prefix::AbstractString="")
-    open(path, "w") do io
+    # `open(f, path, "w")` makes a dynamic call on Julia 1.12, which JuliaC cannot trim.
+    io = open(path, "w")
+    try
         write(io, data, prefix)
+    finally
+        close(io)
     end
 end
 
@@ -95,9 +99,10 @@ end
 # YAML has no multidimensional sequences. Write an array as a sequence of its slices along the
 # last dimension, so a matrix becomes a sequence of its columns and `reduce(hcat, ...)` on the
 # loaded value rebuilds it.
-function _print(io::IO, arr::AbstractArray, level::Int=0, ignore_level::Bool=false)
-    n = ndims(arr)
-    slices = isempty(arr) ? [] : [selectdim(arr, n, i) for i in axes(arr, n)]
+function _print(io::IO, arr::AbstractArray{<:Any,N}, level::Int=0, ignore_level::Bool=false) where {N}
+    isempty(arr) && return println(io, "[]")
+    colons = ntuple(_ -> Colon(), Val(N - 1))
+    slices = [view(arr, colons..., i) for i in axes(arr, N)]
     _print(io, slices, level, ignore_level)
 end
 
@@ -166,7 +171,7 @@ function escape_yaml_string(str::AbstractString)
     replace(escape_string(str),
         r"\\(?:\\|u[0-9a-fA-F]{2,4}|U[0-9a-fA-F]{4,8})" =>
         escaped -> escaped[2] == '\\' ? escaped :
-            escaped[1:2] * lpad(escaped[3:end], escaped[2] == 'u' ? 4 : 8, '0'))
+            escaped[1:2] * repeated("0", (escaped[2] == 'u' ? 6 : 10) - length(escaped)) * escaped[3:end])
 end
 
 # _print a single string
@@ -189,7 +194,7 @@ function _print(io::IO, str::AbstractString, level::Int=0, ignore_level::Bool=fa
         else                       # no trailing newlines: strip
             println(io, header, "-")
         end
-        indent = repeat("  ", max(level, 1))
+        indent = repeated("  ", max(level, 1))
         for line in split(str, "\n")
             println(io, indent, line)
         end
@@ -225,10 +230,26 @@ _print(io::IO, val::Union{Rational,AbstractIrrational}, level::Int=0, ignore_lev
 _print(io::IO, val::Union{Symbol,AbstractChar}, level::Int=0, ignore_level::Bool=false) =
     _print(io, string(val), level, ignore_level)
 
+# The same text as `string(val)`, which makes a call on Julia 1.12 that JuliaC cannot trim.
+date_text(x::Union{Date,DateTime}) =
+    string(string(year(x), pad = 4), "-", string(month(x), pad = 2), "-", string(day(x), pad = 2))
+function time_text(x::DateTime)
+    text = string(string(hour(x), pad = 2), ":", string(minute(x), pad = 2), ":", string(second(x), pad = 2))
+    ms = millisecond(x)
+    ms == 0 ? text : string(text, ".", string(ms, pad = 3))
+end
+
+_print(io::IO, val::Date, level::Int=0, ignore_level::Bool=false) = println(io, date_text(val))
+_print(io::IO, val::DateTime, level::Int=0, ignore_level::Bool=false) =
+    println(io, date_text(val), "T", time_text(val))
+
 # _print any other single value
 _print(io::IO, val::Any, level::Int=0, ignore_level::Bool=false) =
     println(io, string(val)) # no indentation is required
 
 # add indentation to a string
 _indent(str::AbstractString, level::Int, ignore_level::Bool=false) =
-    repeat("  ", ignore_level ? 0 : level) * str
+    repeated("  ", ignore_level ? 0 : level) * str
+
+# `repeat` makes a call on Julia 1.12 that JuliaC cannot trim.
+repeated(str::String, n::Int) = join(Iterators.repeated(str, n))
